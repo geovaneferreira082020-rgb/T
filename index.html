@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DSfiy — Player de musica para Desktop</title>
+    
+    <!-- Google Fonts: Serifada clássica + Monoespaçada analógica + Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    
+    <!-- JSZip para empacotar e baixar o projeto completo diretamente no navegador -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        cream: {
+                            DEFAULT: '#F3EDE2',
+                            card: '#EAE0D0',
+                            border: '#D5C8B8',
+                            dots: '#D5CBBF'
+                        },
+                        plum: {
+                            DEFAULT: '#3E2733',
+                            dark: '#261E24',
+                            deep: '#2D1B24',
+                            mauve: '#7D4E64',
+                            light: '#9A677F'
+                        },
+                        mustard: {
+                            DEFAULT: '#E2B94B',
+                            light: '#EBC86B',
+                            dark: '#B58632'
+                        }
+                    },
+                    fontFamily: {
+                        serif: ['Cinzel', 'Georgia', 'serif'],
+                        mono: ['"Space Mono"', 'monospace'],
+                        sans: ['Inter', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Fundo papel analógico com grade de pontos */
+        body {
+            background-color: #F3EDE2;
+            background-image: radial-gradient(#D5CBBF 1.35px, transparent 1.35px);
+            background-size: 24px 24px;
+            color: #2D1B24;
+            overflow-x: hidden;
+        }
+
+        /* Sombras e texturas dos cartões analógicos */
+        .analog-card {
+            background-color: rgba(234, 224, 208, 0.92);
+            backdrop-filter: blur(8px);
+            border: 1px solid #D5C8B8;
+            box-shadow: 0 14px 34px rgba(45, 27, 36, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+        }
+
+        .analog-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 42px rgba(45, 27, 36, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+        }
+
+        /* Disco de Vinil Realista com Sulcos */
+        .vinyl-disc {
+            border-radius: 50%;
+            background: 
+                conic-gradient(
+                    from 35deg at 50% 50%,
+                    rgba(255, 255, 255, 0.03) 0deg,
+                    rgba(255, 255, 255, 0.16) 35deg,
+                    rgba(255, 255, 255, 0.02) 75deg,
+                    rgba(255, 255, 255, 0.02) 180deg,
+                    rgba(255, 255, 255, 0.14) 215deg,
+                    rgba(255, 255, 255, 0.02) 260deg,
+                    rgba(255, 255, 255, 0.03) 360deg
+                ),
+                repeating-radial-gradient(
+                    circle at center,
+                    #181316 0px,
+                    #181316 2px,
+                    #261E24 3px,
+                    #1C161A 4px
+                );
+            box-shadow: 
+                0 25px 60px rgba(38, 30, 36, 0.35),
+                inset 0 0 0 3px #32282F,
+                inset 0 0 25px rgba(0, 0, 0, 0.85);
+            will-change: transform;
+        }
+
+        /* Rótulo Central do Vinil */
+        .vinyl-label {
+            background: radial-gradient(circle at 30% 30%, #7D4E64, #3E2733 80%);
+            box-shadow: inset 0 0 0 3px #E2B94B, 0 4px 12px rgba(0,0,0,0.5);
+        }
+
+        /* Animação do Equalizador Dourado no Centro do Vinil */
+        @keyframes eq-bounce {
+            0%, 100% { transform: scaleY(0.28); }
+            50% { transform: scaleY(1); }
+        }
+
+        .eq-bar {
+            transform-origin: center;
+            animation: eq-bounce 1.1s ease-in-out infinite;
+        }
+
+        /* Animações Scrollytelling (Reveal on Scroll) */
+        .reveal-item {
+            opacity: 0;
+            transform: translateY(36px) scale(0.98);
+            transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .reveal-item.is-visible {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+
+        /* Destaque pulsante quando o usuário volta ao topo para baixar */
+        @keyframes download-highlight {
+            0% { box-shadow: 0 0 0 0 rgba(226, 185, 75, 0.85); transform: scale(1); }
+            40% { box-shadow: 0 0 0 18px rgba(226, 185, 75, 0); transform: scale(1.04); }
+            70% { box-shadow: 0 0 0 0 rgba(125, 78, 100, 0.6); transform: scale(1.015); }
+            100% { box-shadow: 0 0 0 0 rgba(226, 185, 75, 0); transform: scale(1); }
+        }
+
+        .pulse-download {
+            animation: download-highlight 1.4s ease-out 2;
+        }
+
+        /* Botão estilo retrô tátil */
+        .btn-retro {
+            transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+            box-shadow: 0 6px 0 #261E24, 0 12px 20px rgba(38, 30, 36, 0.22);
+        }
+        .btn-retro:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 #261E24, 0 16px 26px rgba(38, 30, 36, 0.28);
+        }
+        .btn-retro:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #261E24, 0 4px 10px rgba(38, 30, 36, 0.2);
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-plum-mauve selection:text-cream">
+
+    <!-- Barra Superior de Progresso de Leitura -->
+    <div class="fixed top-0 left-0 w-full h-1.5 bg-plum-dark/15 z-50">
+        <div id="scroll-progress-bar" class="h-full bg-gradient-to-r from-plum-mauve via-mustard to-plum-mauve w-0 transition-all duration-75"></div>
+    </div>
+
+    <!-- Navbar Flutuante Minimalista -->
+    <header class="fixed top-4 left-1/2 -translate-x-1/2 w-[92%] max-w-5xl z-40">
+        <nav class="bg-plum/95 backdrop-blur-md text-cream px-5 py-3 rounded-2xl border border-plum-mauve/40 shadow-xl flex items-center justify-between">
+            <a href="#inicio" class="flex items-center gap-3 group">
+                <div class="w-8 h-8 rounded-full bg-plum-dark border border-mustard/60 flex items-center justify-center group-hover:rotate-90 transition-transform duration-500">
+                    <div class="w-2.5 h-2.5 rounded-full bg-mustard"></div>
+                </div>
+                <div>
+                    <span class="font-serif font-bold tracking-[0.22em] text-lg block leading-none">DSfiy</span>
+                    <span class="font-mono text-[9px] tracking-[0.25em] text-mustard uppercase block mt-0.5">Desktop Vinyl Player</span>
+                </div>
+            </a>
+
+            <div class="hidden md:flex items-center gap-7 font-mono text-xs tracking-wider text-cream/80">
+                <a href="#como-funciona" class="hover:text-mustard transition-colors">01. EXPERIÊNCIA</a>
+                <a href="#privacidade" class="hover:text-mustard transition-colors">02. CONTROLE</a>
+            </div>
+
+            <button onclick="downloadAppZip('Pacote Completo')" class="font-mono text-xs font-bold bg-mustard text-plum-dark px-4 py-2 rounded-xl hover:bg-mustard-light transition-colors flex items-center gap-2 cursor-pointer">
+                <span>BAIXAR .ZIP</span>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            </button>
+        </nav>
+    </header>
+
+         <!--DISCO DE VINIL FIXO SCROLL-DRIVEN-->
+    <div aria-hidden="true" class="fixed inset-0 pointer-events-none z-0 overflow-hidden flex items-center justify-end">
+        <div id="vinyl-stage" class="relative w-[340px] h-[340px] sm:w-[480px] sm:h-[480px] lg:w-[660px] lg:h-[660px] translate-x-[38%] sm:translate-x-[34%] lg:translate-x-[32%] transition-transform duration-100 ease-out">
+            
+            <!-- Anel Externo Decorativo -->
+            <div class="absolute -inset-6 rounded-full border border-plum-mauve/25"></div>
+            <div id="orbit-dot" class="absolute -left-7 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-cream border-2 border-plum-mauve flex items-center justify-center">
+                <div class="w-1.5 h-1.5 rounded-full bg-plum-mauve"></div>
+            </div>
+
+            <!-- Disco de Vinil -->
+            <div id="vinyl-disc" class="vinyl-disc w-full h-full flex items-center justify-center relative">
+                <!-- Rótulo Central -->
+                <div class="vinyl-label w-[36%] h-[36%] rounded-full flex flex-col items-center justify-center relative">
+                    <!-- Equalizador Dourado Central -->
+                    <div class="flex items-center justify-center gap-1 sm:gap-1.5 h-12 sm:h-16 px-3">
+                        <span class="eq-bar w-1 sm:w-1.5 h-5 bg-mustard rounded-full" style="animation-delay: 0.1s"></span>
+                        <span class="eq-bar w-1 sm:w-1.5 h-9 bg-mustard rounded-full" style="animation-delay: 0.3s"></span>
+                        <span class="eq-bar w-1 sm:w-1.5 h-12 bg-mustard rounded-full" style="animation-delay: 0.15s"></span>
+                        <span class="eq-bar w-1 sm:w-1.5 h-7 bg-mustard rounded-full" style="animation-delay: 0.45s"></span>
+                        <span class="eq-bar w-1 sm:w-1.5 h-14 bg-mustard rounded-full" style="animation-delay: 0.2s"></span>
+                        <span class="eq-bar w-1 sm:w-1.5 h-10 bg-mustard rounded-full" style="animation-delay: 0.5s"></span>
+                        <span class="eq-bar w-1 sm:w-1.5 h-6 bg-mustard rounded-full" style="animation-delay: 0.35s"></span>
+                        <span class="eq-bar w-1 sm:w-1.5 h-11 bg-mustard rounded-full" style="animation-delay: 0.1s"></span>
+                        <span class="eq-bar w-1 sm:w-1.5 h-4 bg-mustard rounded-full" style="animation-delay: 0.4s"></span>
+                    </div>
+                    <!-- Furo central do pino -->
+                    <div class="absolute w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-cream border-2 border-plum-dark shadow-inner"></div>
+                </div>
+            </div>
+
+            <!-- Braço / Agulha do Toca-Discos -->
+            <div id="tonearm" class="hidden sm:block absolute -top-8 left-8 w-56 h-56 origin-top-left transition-transform duration-300 ease-out" style="transform: rotate(-18deg);">
+                <div class="w-12 h-12 rounded-full bg-plum-dark border-4 border-mustard shadow-lg flex items-center justify-center">
+                    <div class="w-4 h-4 rounded-full bg-cream-card"></div>
+                </div>
+                <div class="w-2 h-44 bg-gradient-to-b from-plum-mauve to-plum-dark ml-5 -mt-1 rounded-full shadow-md transform rotate-12 origin-top">
+                    <div class="w-5 h-8 bg-mustard rounded-sm -ml-1.5 mt-40 border border-plum-dark shadow"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SEÇÃO HERO (INÍCIO + BOTÃO DE DOWNLOAD REAL EM .ZIP)-->
+    <main class="relative z-10">
+        <section id="inicio" class="min-h-screen flex items-center pt-28 pb-20 px-6 sm:px-10 max-w-6xl mx-auto">
+            <div class="w-full lg:w-[62%] space-y-7">
+                <!-- Tag Retrô Superior -->
+                <div class="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-lg bg-mustard/25 border border-mustard text-plum-dark font-mono text-xs font-bold tracking-wider">
+                    <span class="w-2 h-2 rounded-full bg-plum-mauve animate-ping"></span>
+                    <span>DSfiy v1.0.0 • ELECTRON DESKTOP • 33⅓ & 45 RPM</span>
+                </div>
+
+                <!-- Título Principal -->
+                <h1 class="font-serif text-4xl sm:text-6xl lg:text-[64px] font-extrabold text-plum-dark leading-[1.08] tracking-tight">
+                    Bem-vindo ao <span class="text-plum-mauve underline decoration-mustard decoration-4 underline-offset-8">DSfiy</span>.<br>
+                    O calor do vinil no seu computador.
+                </h1>
+
+                <!-- Subtítulo -->
+                <p class="font-sans text-base sm:text-lg text-plum-dark/80 leading-relaxed max-w-xl">
+                    Esqueça interfaces frias e genéricas. O <strong>DSfiy</strong> transforma o ato de ouvir música no desktop em um ritual analógico: agulha reativa, rotação em tempo real e sua biblioteca favorita organizada com alma retrô.
+                </p>
+
+                <!-- Área de Download Principal (Gera e baixa DSfiy-Desktop-App.zip) -->
+                <div id="download-box" class="analog-card p-6 sm:p-7 rounded-2xl max-w-xl space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-cream-border pb-3">
+                        <span class="font-mono text-xs font-bold uppercase tracking-widest text-plum-mauve">Código Completo Pronto</span>
+                        <span id="rpm-indicator" class="font-mono text-xs bg-mustard text-plum-dark font-bold px-2.5 py-0.5 rounded">33 RPM</span>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-3.5">
+                        <!-- Botão Principal Windows -->
+                        <button onclick="downloadAppZip('Windows (.exe / Electron)')" class="btn-retro flex-1 bg-plum text-cream px-6 py-4 rounded-xl font-mono text-sm font-bold flex items-center justify-center gap-3 cursor-pointer">
+                            <svg class="w-5 h-5 text-mustard shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/></svg>
+                            <div class="text-left">
+                                <span class="block leading-none">Baixar App (Windows)</span>
+                                <span class="text-[10px] text-cream/70 font-normal">DSfiy-Desktop-App</span>
+                            </div>
+                        </button>
+
+                        <!-- Botão Secundário Linux -->
+                        <button onclick="downloadAppZip('Linux (.AppImage / Electron)')" class="btn-retro bg-plum-mauve text-cream px-5 py-4 rounded-xl font-mono text-sm font-bold flex items-center justify-center gap-2.5 cursor-pointer">
+                            <svg class="w-5 h-5 text-mustard shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            <div class="text-left">
+                                <span class="block leading-none">Linux</span>
+                                <span class="text-[10px] text-cream/80 font-normal">Pacote</span>
+                            </div>
+                        </button>
+                    </div>
+
+                    <!-- Mini-guia rápido de 3 passos para rodar/compilar -->
+                    <div class="bg-plum-dark text-cream/90 rounded-xl p-3.5 font-mono text-xs space-y-1.5 border border-plum-mauve/40">
+                        <div class="flex items-center justify-between text-[11px] text-mustard">
+                            <span>COMO RODAR OU GERAR O .EXE / .APPIMAGE:</span>
+                            <button onclick="copyCommands()" id="copy-cmd-btn" class="underline hover:text-white cursor-pointer">Copiar comandos</button>
+                        </div>
+                        <p class="text-cream/80 select-all">1. Extraia o ZIP e rode: <span class="text-mustard font-bold">npm install</span></p>
+                        <p class="text-cream/80 select-all">2. Abrir o app agora: <span class="text-mustard font-bold">npm start</span></p>
+                        <p class="text-cream/80 select-all">3. Gerar instalador em <code class="text-cream">dist/</code>: <span class="text-mustard font-bold">npm run build</span></p>
+                    </div>
+
+                    <!-- Indicador de Scroll para explorar -->
+                    <div class="pt-1 flex items-center justify-between text-xs font-mono text-plum-dark/65">
+                        <span>Role para girar o disco e explorar ↓</span>
+                        <span id="scroll-percent-label" class="font-bold text-plum-mauve">0% GIRADO</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 
+             SEÇÃO 1: COMO FUNCIONA (A EXPERIÊNCIA ANALÓGICA)
+              -->
+        <section id="como-funciona" class="py-24 px-6 sm:px-10 max-w-6xl mx-auto">
+            <div class="w-full lg:w-[60%] space-y-10">
+                <div class="reveal-item space-y-3">
+                    <span class="font-mono text-xs font-bold tracking-[0.25em] text-plum-mauve uppercase">01 // COMO FUNCIONA</span>
+                    <h2 class="font-serif text-3xl sm:text-5xl font-bold text-plum-dark">
+                        A física do vinil aplicada ao seu player.
+                    </h2>
+                    <p class="font-sans text-plum-dark/80 text-base sm:text-lg leading-relaxed">
+                        Cada elemento da interface reage ao que está tocando. Quando você aperta o Play, a agulha pousa suavemente e o prato ganha vida.
+                    </p>
+                </div>
+
+                <div class="grid sm:grid-cols-2 gap-5">
+                    <div class="reveal-item analog-card p-6 rounded-2xl space-y-3">
+                        <div class="w-10 h-10 rounded-xl bg-plum text-mustard flex items-center justify-center font-mono font-bold text-lg">
+                            33⅓
+                        </div>
+                        <h3 class="font-serif text-xl font-bold text-plum-dark">Rotação & Pitch Real</h3>
+                        <p class="font-sans text-sm text-plum-dark/80 leading-relaxed">
+                            Alterne entre <strong>33 RPM</strong> e <strong>45 RPM</strong> com um clique. O disco acelera visualmente e ajusta sutilmente a cadência da reprodução.
+                        </p>
+                    </div>
+
+                    <div class="reveal-item analog-card p-6 rounded-2xl space-y-3" style="transition-delay: 100ms;">
+                        <div class="w-10 h-10 rounded-xl bg-plum-mauve text-cream flex items-center justify-center">
+                            <svg class="w-5 h-5 text-mustard" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/></svg>
+                        </div>
+                        <h3 class="font-serif text-xl font-bold text-plum-dark">Equalizador no Rótulo</h3>
+                        <p class="font-sans text-sm text-plum-dark/80 leading-relaxed">
+                            Usando Web Audio API, as barras douradas no centro do vinil pulsam em tempo real acompanhando os graves e agudos da faixa.
+                        </p>
+                    </div>
+
+                    <div class="reveal-item analog-card p-6 rounded-2xl space-y-3 sm:col-span-2" style="transition-delay: 200ms;">
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono text-xs font-bold bg-mustard/30 text-plum-dark px-2.5 py-1 rounded">100% OFFLINE & LOCAL</span>
+                            <span class="font-mono text-xs text-plum-mauve">.MP3 • .WAV • .OGG • .FLAC • .M4A</span>
+                        </div>
+                        <h3 class="font-serif text-xl font-bold text-plum-dark">Seus arquivos, sem depender de nuvem</h3>
+                        <p class="font-sans text-sm text-plum-dark/80 leading-relaxed">
+                            Vincule qualquer pasta do seu computador em segundos. O DSfiy lê seus arquivos locais instantaneamente, sem anúncios, sem travamentos e sem exigir internet para tocar.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!--SEÇÃO 2: PRIVACIDADE, CONTA LOCAL & CONTROLE TOTAL -->
+        <section id="privacidade" class="py-24 px-6 sm:px-10 max-w-6xl mx-auto">
+            <div class="w-full lg:w-[60%] space-y-8">
+                <div class="reveal-item space-y-3">
+                    <span class="font-mono text-xs font-bold tracking-[0.25em] text-plum-mauve uppercase">02 // CONTA & PRIVACIDADE</span>
+                    <h2 class="font-serif text-3xl sm:text-5xl font-bold text-plum-dark">
+                        Seus dados ficam na sua máquina. Ponto.
+                    </h2>
+                    <p class="font-sans text-plum-dark/80 text-base sm:text-lg leading-relaxed">
+                        Diferente dos streamings tradicionais que rastreiam cada clique seu, o DSfiy possui um sistema completo de perfis locais criptografados com <code>scrypt</code>.
+                    </p>
+                </div>
+
+                <div class="reveal-item grid sm:grid-cols-3 gap-4">
+                    <div class="analog-card p-5 rounded-2xl">
+                        <p class="font-mono text-xs text-plum-mauve font-bold mb-1">PERFIL LOCAL</p>
+                        <h4 class="font-serif font-bold text-lg text-plum-dark mb-2">Login & Avatar</h4>
+                        <p class="text-xs font-sans text-plum-dark/75 leading-relaxed">Crie múltiplas contas no mesmo PC, personalize seu nome, foto e senha com criptografia local.</p>
+                    </div>
+
+                    <div class="analog-card p-5 rounded-2xl">
+                        <p class="font-mono text-xs text-plum-mauve font-bold mb-1">TRANSPARÊNCIA</p>
+                        <h4 class="font-serif font-bold text-lg text-plum-dark mb-2">Termos Claros</h4>
+                        <p class="text-xs font-sans text-plum-dark/75 leading-relaxed">Sem letras miúdas abusivas. Zero telemetria externa e respeito total ao uso pessoal de mídia.</p>
+                    </div>
+
+                    <div class="analog-card p-5 rounded-2xl">
+                        <p class="font-mono text-xs text-plum-mauve font-bold mb-1">AUTONOMIA</p>
+                        <h4 class="font-serif font-bold text-lg text-plum-dark mb-2">Exclusão Real</h4>
+                        <p class="text-xs font-sans text-plum-dark/75 leading-relaxed">Quer recomeçar? Exclua sua conta e apague 100% do histórico e playlists com um clique nas configurações.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 
+             SEÇÃO FINAL: ENCERRAMENTO + BOTÃO PARA VOLTAR AO INÍCIO E BAIXAR
+              -->
+        <section id="encerramento" class="py-28 px-6 sm:px-10 max-w-6xl mx-auto">
+            <div class="reveal-item w-full lg:w-[64%] bg-plum text-cream p-8 sm:p-12 rounded-3xl border-2 border-plum-mauve shadow-2xl relative overflow-hidden">
+                <div class="absolute -right-12 -bottom-12 w-48 h-48 rounded-full border-[16px] border-plum-mauve/25 pointer-events-none"></div>
+
+                <div class="relative z-10 space-y-6">
+                    <span class="inline-block font-mono text-xs uppercase tracking-[0.25em] text-mustard bg-plum-dark/80 px-3 py-1 rounded-md">
+                        LADO B • FIM DO DISCO
+                    </span>
+
+                    <h2 class="font-serif text-3xl sm:text-5xl font-bold leading-tight text-cream">
+                        Resgate o ritual de ouvir música de verdade.
+                    </h2>
+
+                    <p class="font-sans text-cream/85 text-base sm:text-lg leading-relaxed">
+                        A música não foi feita para ser apenas um ruído de fundo em uma aba esquecida do navegador. Ela merece presença, textura e identidade. Coloque a agulha no sulco, aumente o volume e sinta cada faixa ganhar vida na tela do seu computador.
+                    </p>
+
+                    <div class="pt-4 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                        <button onclick="scrollToTopAndHighlight()" class="bg-mustard hover:bg-mustard-light text-plum-dark font-mono font-bold text-sm sm:text-base px-7 py-4 rounded-2xl shadow-lg hover:shadow-mustard/30 transition-all duration-300 flex items-center gap-3 cursor-pointer group">
+                            <svg class="w-5 h-5 transform group-hover:-translate-y-1 transition-transform" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18"/></svg>
+                            <span>VOLTAR AO INÍCIO PARA BAIXAR</span>
+                        </button>
+
+                        <span class="font-mono text-xs text-cream/60">
+                            Disponível para Windows & Linux
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Rodapé Estilo Barra Inferior do Player -->
+    <footer class="relative z-20 bg-plum-dark text-cream/80 py-5 px-6 sm:px-10 border-t border-plum-mauve/30">
+        <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 font-mono text-xs">
+            <div class="flex items-center gap-3">
+                <div class="w-7 h-7 rounded-full bg-cream-card text-plum-dark font-bold flex items-center justify-center">D</div>
+                <span>DSfiy • Desktop Vinyl Player</span>
+            </div>
+            <div class="flex items-center gap-6 text-cream/60">
+                <span>33⅓ RPM ANALOG ENGINE</span>
+                <span>•</span>
+                <span>FEITO PARA AMANTES DE MÚSICA</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Modal / Notificação de Feedback do Download Real -->
+    <div id="download-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-plum-dark/70 backdrop-blur-sm p-4">
+        <div class="bg-cream border-2 border-plum-mauve rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 transform transition-all">
+            <div class="flex items-center justify-between border-b border-cream-border pb-3">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-3 h-3 rounded-full bg-mustard animate-pulse"></span>
+                    <h3 class="font-serif font-bold text-lg text-plum-dark">Empacotando DSfiy</h3>
+                </div>
+                <button onclick="closeModal()" class="text-plum-dark/60 hover:text-plum-dark font-mono text-lg font-bold px-2 cursor-pointer">✕</button>
+            </div>
+
+            <p id="modal-message" class="font-sans text-sm text-plum-dark/85 leading-relaxed">
+                Gerando o arquivo <strong>DSfiy-Desktop-App.zip</strong>...
+            </p>
+
+            <div class="w-full bg-cream-card rounded-full h-3 overflow-hidden border border-cream-border">
+                <div id="modal-progress" class="bg-plum-mauve h-full w-0 transition-all duration-300"></div>
+            </div>
+
+            <div class="flex items-center justify-between font-mono text-xs text-plum-dark/70">
+                <span id="modal-status">Compactando 8 arquivos...</span>
+                <span id="modal-percent">0%</span>
+            </div>
+
+            <div class="pt-2 flex justify-end">
+                <button onclick="closeModal()" class="bg-plum text-cream font-mono text-xs font-bold px-5 py-2.5 rounded-xl hover:bg-plum-mauve transition-colors cursor-pointer">
+                    FECHAR
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 
+         JAVASCRIPT: FÍSICA DO VINIL, OBSERVER E EMPACOTADOR REAL (.ZIP)
+         ===================================================================== -->
+    <script>
+        // ---------------------------------------------------------------------
+        // 1. FÍSICA DO DISCO DE VINIL E SCROLLYTELLING
+        // ---------------------------------------------------------------------
+        const vinylDisc = document.getElementById('vinyl-disc');
+        const vinylStage = document.getElementById('vinyl-stage');
+        const tonearm = document.getElementById('tonearm');
+        const scrollProgressBar = document.getElementById('scroll-progress-bar');
+        const scrollPercentLabel = document.getElementById('scroll-percent-label');
+        const rpmIndicator = document.getElementById('rpm-indicator');
+
+        let currentScrollY = window.scrollY;
+        let targetScrollY = window.scrollY;
+        let baseRotation = 0;
+
+        function animateVinylPhysics() {
+            currentScrollY += (targetScrollY - currentScrollY) * 0.1;
+
+            const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+            const scrollProgress = Math.min(1, Math.max(0, currentScrollY / maxScroll));
+
+            baseRotation += 0.18;
+            const scrollRotation = scrollProgress * 1080;
+            vinylDisc.style.transform = `rotate(${baseRotation + scrollRotation}deg)`;
+
+            const scaleValue = 1 + Math.sin(scrollProgress * Math.PI) * 0.08;
+            const isMobile = window.innerWidth < 640;
+            const baseTranslateX = isMobile ? 38 : (window.innerWidth < 1024 ? 34 : 32);
+            vinylStage.style.transform = `translateX(${baseTranslateX}%) scale(${scaleValue})`;
+
+            if (tonearm) {
+                const armAngle = scrollProgress < 0.05 
+                    ? -18 + (scrollProgress / 0.05) * 22 
+                    : 4 + (scrollProgress * 14);
+                tonearm.style.transform = `rotate(${armAngle}deg)`;
+            }
+
+            const pct = Math.round(scrollProgress * 100);
+            scrollProgressBar.style.width = `${pct}%`;
+            if (scrollPercentLabel) scrollPercentLabel.textContent = `${pct}% GIRADO`;
+            if (rpmIndicator) rpmIndicator.textContent = pct > 50 ? '45 RPM' : '33 RPM';
+
+            requestAnimationFrame(animateVinylPhysics);
+        }
+
+        window.addEventListener('scroll', () => {
+            targetScrollY = window.scrollY;
+        }, { passive: true });
+
+        requestAnimationFrame(animateVinylPhysics);
+
+        // Reveal on Scroll
+        const revealObserver = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) entry.target.classList.add('is-visible');
+            });
+        }, { threshold: 0.14, rootMargin: '0px 0px -40px 0px' });
+
+        document.querySelectorAll('.reveal-item').forEach(el => revealObserver.observe(el));
+
+        // Botão final: rola ao topo e destaca a caixa de download
+        function scrollToTopAndHighlight() {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            setTimeout(() => {
+                const downloadBox = document.getElementById('download-box');
+                if (downloadBox) {
+                    downloadBox.classList.remove('pulse-download');
+                    void downloadBox.offsetWidth;
+                    downloadBox.classList.add('pulse-download');
+                }
+            }, 650);
+        }
+
+        // Copiar comandos de terminal para a área de transferência
+        function copyCommands() {
+            const text = "npm install\nnpm start\nnpm run build";
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+
+            const btn = document.getElementById('copy-cmd-btn');
+            btn.textContent = 'Copiado ✓';
+            setTimeout(() => btn.textContent = 'Copiar comandos', 2500);
+        }
+
+        // ---------------------------------------------------------------------
+        // 2. CÓDIGO COMPLETO DOS 8 ARQUIVOS DO APP DESKTOP EMBUTIDO PARA .ZIP
+        // ---------------------------------------------------------------------
+        const APP_FILES = {
+            "package.json": `{
+  "name": "dsfiy",
+  "version": "1.0.0",
+  "description": "DSfiy - player de música com estética de toca-discos",
+  "main": "main.js",
+  "author": "DSfiy",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder"
+  },
+  "dependencies": { "electron-store": "^8.2.0" },
+  "devDependencies": { "electron": "^31.0.0", "electron-builder": "^24.13.3" },
+  "build": {
+    "appId": "com.dsfiy.app",
+    "productName": "DSfiy",
+    "files": ["**/*"],
+    "win": { "target": "nsis" },
+    "linux": { "target": "AppImage", "category": "Audio" }
+  }
+}
+`,
+            "preload.js": `// Ponte segura: expõe apenas canais IPC explícitos ao renderer (contextIsolation ativo).
+const { contextBridge, ipcRenderer } = require('electron');
+const ch = ['songs', 'reg', 'login', 'session', 'logout', 'update', 'pass', 'del', 'set', 'audio', 'image'];
+contextBridge.exposeInMainWorld('api', Object.fromEntries(ch.map(c => [c, a => ipcRenderer.invoke(c, a)])));
+`,
+            "main.js": `// DSfiy - processo principal: janela, banco local (electron-store), autenticação e diálogos.
+const { app, BrowserWindow, ipcMain, dialog, protocol, net, Menu } = require('electron');
+const path = require('path'), fs = require('fs'), crypto = require('crypto');
+const { pathToFileURL } = require('url');
+const Store = require('electron-store');
+const store = new Store({ name: 'dsfiy-db' });
+
+// Esquema "media://" serve os arquivos locais com CORS (necessário para o AnalyserNode funcionar).
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'media',
+  privileges: { standard: true, stream: true, supportFetchAPI: true, corsEnabled: true, bypassCSP: true }
+}]);
+
+let cur = null; // id do usuário logado (sessão em memória)
+const users = () => store.get('users', {});
+const save = u => store.set('users', u);
+const hash = (p, salt) => crypto.scryptSync(p, salt, 64).toString('hex');
+const passOk = (u, p) => crypto.timingSafeEqual(Buffer.from(hash(p, u.salt), 'hex'), Buffer.from(u.hash, 'hex'));
+const pub = (id, u) => ({ id, name: u.name, email: u.email, avatar: u.avatar, data: u.data });
+const bad = err => ({ ok: false, err });
+const MAIL = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const KEYS = ['playlists', 'likes', 'history', 'plays', 'links', 'custom', 'rpm', 'vol'];
+const AUDIO = /\\.(mp3|wav|ogg|flac|m4a)$/i;
+
+const H = (ch, fn) => ipcMain.handle(ch, (_e, a) => {
+  try { return fn(a || {}); } catch (x) { console.error(x); return bad('Erro interno.'); }
+});
+
+H('songs', () => require('./songs.json'));
+
+H('reg', a => {
+  const u = users(), id = String(a.id || '').toLowerCase().trim(), email = String(a.email || '').toLowerCase().trim();
+  if (!/^[a-z0-9_]{3,20}$/.test(id)) return bad('Usuário: 3 a 20 caracteres (a-z, 0-9, _).');
+  if (!MAIL.test(email)) return bad('E-mail inválido.');
+  if (String(a.pass || '').length < 6) return bad('A senha precisa ter ao menos 6 caracteres.');
+  if (u[id] || Object.values(u).some(x => x.email === email)) return bad('Usuário ou e-mail já cadastrado.');
+  const salt = crypto.randomBytes(16).toString('hex');
+  u[id] = {
+    name: String(a.name || id).trim().slice(0, 40) || id, email, salt, hash: hash(a.pass, salt), avatar: '',
+    data: { playlists: [], likes: [], history: [], plays: {}, links: {}, custom: [], rpm: 33, vol: 0.8 }
+  };
+  save(u); cur = id; store.delete('session');
+  return { ok: true, user: pub(id, u[id]) };
+});
+
+H('login', a => {
+  const u = users(), k = String(a.id || '').toLowerCase().trim();
+  const id = u[k] ? k : Object.keys(u).find(i => u[i].email === k);
+  if (!id || !passOk(u[id], String(a.pass || ''))) return bad('Credenciais inválidas.');
+  cur = id; a.remember ? store.set('session', id) : store.delete('session');
+  return { ok: true, user: pub(id, u[id]) };
+});
+
+H('session', () => {
+  const u = users(), id = cur || store.get('session');
+  if (id && u[id]) { cur = id; return { ok: true, user: pub(id, u[id]) }; }
+  return { ok: false };
+});
+
+H('logout', () => { cur = null; store.delete('session'); return { ok: true }; });
+
+H('update', a => {
+  const u = users(), me = u[cur]; if (!me) return bad('Sem sessão.');
+  if (a.email !== undefined) {
+    const email = String(a.email).toLowerCase().trim();
+    if (!MAIL.test(email)) return bad('E-mail inválido.');
+    if (Object.keys(u).some(i => i !== cur && u[i].email === email)) return bad('E-mail já em uso.');
+    me.email = email;
+  }
+  if (a.name !== undefined) me.name = String(a.name).trim().slice(0, 40) || me.name;
+  if (a.avatar !== undefined) me.avatar = String(a.avatar);
+  save(u); return { ok: true, user: pub(cur, me) };
+});
+
+H('pass', a => {
+  const u = users(), me = u[cur]; if (!me) return bad('Sem sessão.');
+  if (!passOk(me, String(a.old || ''))) return bad('Senha atual incorreta.');
+  if (String(a.next || '').length < 6) return bad('Nova senha: mínimo de 6 caracteres.');
+  me.salt = crypto.randomBytes(16).toString('hex'); me.hash = hash(a.next, me.salt);
+  save(u); return { ok: true };
+});
+
+// Exclusão real: remove usuário, playlists, curtidas, histórico e preferências do armazenamento.
+H('del', a => {
+  const u = users(), me = u[cur]; if (!me) return bad('Sem sessão.');
+  const c = String(a.confirm || '');
+  if (c !== 'EXCLUIR' && !passOk(me, c)) return bad('Confirmação incorreta.');
+  delete u[cur]; save(u); cur = null; store.delete('session');
+  return { ok: true };
+});
+
+H('set', patch => {
+  const u = users(), me = u[cur]; if (!me) return bad('Sem sessão.');
+  for (const k of KEYS) if (k in patch) me.data[k] = patch[k];
+  save(u); return { ok: true };
+});
+
+H('audio', async a => {
+  const r = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), {
+    properties: ['openFile', ...(a.multi ? ['multiSelections'] : [])],
+    filters: [{ name: 'Áudio', extensions: ['mp3', 'wav', 'ogg', 'flac', 'm4a'] }]
+  });
+  return r.canceled ? [] : r.filePaths;
+});
+
+H('image', async () => {
+  const r = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), {
+    properties: ['openFile'], filters: [{ name: 'Imagem', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }]
+  });
+  if (r.canceled) return null;
+  const f = r.filePaths[0];
+  if (fs.statSync(f).size > 2 * 1024 * 1024) return bad('Imagem acima de 2 MB.');
+  const ext = path.extname(f).slice(1).toLowerCase().replace('jpg', 'jpeg');
+  return { ok: true, url: \`data:image/\${ext};base64,\${fs.readFileSync(f).toString('base64')}\` };
+});
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280, height: 800, minWidth: 1100, minHeight: 680, backgroundColor: '#F3EDE2', title: 'DSfiy',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  win.loadFile('index.html');
+}
+
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
+  protocol.handle('media', async req => {
+    const p = decodeURIComponent(new URL(req.url).pathname.slice(1));
+    if (!AUDIO.test(p)) return new Response('Forbidden', { status: 403 });
+    const r = await net.fetch(pathToFileURL(p).href, { headers: req.headers });
+    const h = new Headers(r.headers); h.set('Access-Control-Allow-Origin', '*');
+    return new Response(r.body, { status: r.status, headers: h });
+  });
+  createWindow();
+  app.on('activate', () => BrowserWindow.getAllWindows().length || createWindow());
+});
+app.on('window-all-closed', () => process.platform !== 'darwin' && app.quit());
+`,
+            "index.html": `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src media: blob:; style-src 'self' 'unsafe-inline'">
+  <title>DSfiy</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="auth" class="overlay"></div>
+  <div id="modal" class="overlay hidden"></div>
+  <div id="app" class="hidden">
+    <aside>
+      <div class="logo"><i class="mini-vinyl"></i>DSfiy</div>
+      <nav id="nav"></nav>
+      <h6>PLAYLISTS</h6>
+      <div id="pls"></div>
+      <button class="ghost" data-act="newpl">+ New playlist</button>
+      <input id="q" placeholder="Search...">
+    </aside>
+    <main id="view"></main>
+    <div class="discwrap">
+      <div class="arm"></div>
+      <div class="disc"><div class="vinyl"></div><canvas id="eq" width="160" height="160"></canvas></div>
+    </div>
+    <footer>
+      <div id="me" data-act="profile"></div>
+      <span id="toast"></span>
+      <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8">
+    </footer>
+  </div>
+  <script src="renderer.js"><\/script>
+</body>
+</html>
+`,
+            "styles.css": `:root{--bg:#F3EDE2;--side:#3E2733;--card:#EAE0D0;--line:#D6C9B8;--accent:#7D4E64;--gold:#E2B94B;--bar:#261E24;--ink:#2b2025;--mut:#7a6a63}
+*{box-sizing:border-box;margin:0}
+body{font:14px 'Segoe UI',system-ui,sans-serif;color:var(--ink);background:radial-gradient(#D5CBBF 1.2px,transparent 1.2px) 0 0/22px 22px,var(--bg);height:100vh;overflow:hidden}
+.hidden{display:none!important}
+#app{display:grid;grid-template-columns:240px 1fr 330px;grid-template-rows:1fr 44px;height:100vh}
+aside{background:var(--side);color:#e9dccf;border-right:1px solid #55394a;padding:18px 14px;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.logo{font:700 22px Georgia,serif;display:flex;gap:10px;align-items:center;margin-bottom:14px}
+.mini-vinyl{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle,var(--gold) 0 18%,#111 20%)}
+nav button{display:block;width:100%;background:none;border:0;color:inherit;text-align:left;padding:9px 12px;border-radius:10px;cursor:pointer;font-size:14px}
+nav button.on{background:var(--accent);color:#fff}
+aside h6{margin:16px 0 4px 12px;font-size:11px;letter-spacing:2px;opacity:.6}
+#pls{overflow:auto}.pl{padding:7px 12px;cursor:pointer;border-radius:8px}.pl:hover,.pl.on{background:#4d3343}
+.ghost{background:none;border:1px dashed #7d6272;color:inherit;padding:8px;border-radius:10px;cursor:pointer}
+#q{margin-top:auto;padding:10px;border-radius:10px;border:0;background:#2e1e28;color:#fff;outline:0}
+main{padding:22px;overflow:auto;display:flex;flex-direction:column;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:0 4px 14px rgba(62,39,51,.12)}
+.np{display:flex;gap:22px}.np>img{width:200px;height:200px;border-radius:14px;object-fit:cover}
+.meta{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}.meta h1{font:700 30px Georgia,serif}
+.badge{background:var(--gold);color:#3b2a00;font-weight:700;font-size:11px;padding:3px 8px;border-radius:6px;align-self:flex-start}
+#bar{height:8px;border-radius:4px;background:var(--line);cursor:pointer}#pf{height:100%;width:0;background:var(--accent);border-radius:4px}
+.times{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.ctl{display:flex;gap:14px;align-items:center}
+.ctl button{background:none;border:0;font-size:20px;cursor:pointer;color:var(--ink)}
+.ctl .pp{width:54px;height:54px;border-radius:50%;background:var(--accent);color:#fff;font-size:20px}
+.ctl .liked{color:#c0394b}
+.sec{font-size:11px;letter-spacing:2px;color:var(--mut);margin-bottom:10px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.grid4 img{width:100%;aspect-ratio:1;border-radius:12px;cursor:pointer}
+.row{display:flex;gap:12px;align-items:center;padding:8px;border-radius:10px;cursor:pointer}.row:hover{background:#e0d3bf}
+.row img{width:40px;height:40px;border-radius:8px}.row .t{flex:1}.row b{width:28px;color:var(--accent)}small{color:var(--mut)}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:9px 14px;cursor:pointer}
+.btn.alt{background:var(--line);color:var(--ink)}.btn.red{background:#a8323e}.btn.on{background:var(--gold);color:#3b2a00}
+.card input{width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:#f7f1e6;margin:4px 0}
+.form{display:flex;flex-direction:column;gap:8px;max-width:420px;margin-bottom:6px}.hr{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0}
+.files{max-height:240px;overflow:auto;margin-top:8px}
+.danger{border-color:#a8323e}.danger .sec{color:#a8323e}
+footer{grid-column:1/-1;background:var(--bar);color:#eadfd2;display:flex;align-items:center;gap:12px;padding:0 16px}
+#me{display:flex;align-items:center;gap:8px;cursor:pointer}
+.av{width:28px;height:28px;border-radius:50%;background:var(--accent) center/cover;display:grid;place-items:center;font-size:12px;flex:none}
+.av.big{width:64px;height:64px;font-size:24px}
+#toast{margin-left:auto;color:var(--gold);font-size:12px}#vol{width:140px}
+.discwrap{position:relative;overflow:hidden}
+.disc{position:absolute;top:50%;left:60px;width:520px;height:520px;margin-top:-260px}
+.vinyl{position:relative;width:100%;height:100%;border-radius:50%;background:repeating-radial-gradient(circle,#0e0e0e 0 2px,#1b1b1b 2px 4px);box-shadow:0 10px 40px rgba(0,0,0,.45);animation:spin var(--spd,1.8s) linear infinite paused}
+.vinyl::before{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(transparent,rgba(255,255,255,.14),transparent 25%,transparent 50%,rgba(255,255,255,.14) 75%,transparent)}
+.vinyl::after{content:'';position:absolute;inset:175px;border-radius:50%;background:var(--accent);border:4px solid var(--gold)}
+#eq{position:absolute;left:calc(50% - 80px);top:calc(50% - 80px)}
+.playing .vinyl{animation-play-state:running}
+@keyframes spin{to{transform:rotate(360deg)}}
+.arm{position:absolute;top:30px;right:40px;width:10px;height:260px;background:linear-gradient(#ccc,#777);border-radius:5px;transform-origin:50% 12px;transform:rotate(50deg);transition:transform 1s ease;z-index:3}
+.arm::after{content:'';position:absolute;bottom:-14px;left:-6px;width:22px;height:28px;background:#333;border-radius:4px}
+.playing .arm{transform:rotate(25deg)}
+.overlay{position:fixed;inset:0;background:rgba(38,30,36,.72);display:grid;place-items:center;z-index:9;overflow:auto;padding:20px}
+#auth{background:radial-gradient(#D5CBBF 1.2px,transparent 1.2px) 0 0/22px 22px,var(--bg)}
+.auth{width:390px;display:flex;flex-direction:column;gap:8px}.auth h2{font:700 30px Georgia,serif}
+.err{color:#a8323e;font-size:12px;min-height:14px}.link{color:var(--accent);cursor:pointer;text-decoration:underline}
+.terms{max-height:60vh;overflow:auto;line-height:1.55;font-size:13px;display:flex;flex-direction:column;gap:8px}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px}.chk input{width:auto!important;margin:0!important}
+`,
+            "renderer.js": `'use strict';
+// DSfiy - renderer: UI, player, visualizador e telas de conta. Dados persistem via window.api (preload).
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = s => isFinite(s) && s > 0 ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
+let U = null, catalog = [], Q = [], qi = -1, view = 'now', viewArg = null, filter = '', ctx, an, buf;
+const au = new Audio(); au.crossOrigin = 'anonymous';
+const D = () => U.data;
+const toast = m => { const t = $('#toast'); t.textContent = m; clearTimeout(t.t); t.t = setTimeout(() => t.textContent = '', 4000); };
+const save = p => { Object.assign(U.data, p); return api.set(p); };
+const all = () => [...catalog, ...(D().custom || [])];
+const byId = id => all().find(s => s.id === id);
+const path = s => (D().links || {})[s.id] || s.path;
+const cur = () => byId(Q[qi]);
+const trending = () => all().sort((a, b) => (D().plays?.[b.id] || 0) - (D().plays?.[a.id] || 0));
+
+// Capa temática em SVG (funciona offline)
+const cover = s => {
+  const h = s.hue ?? (s.artist.length * 47) % 360;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(\`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(\${h},45%,32%)"/><stop offset="1" stop-color="hsl(\${(h + 40) % 360},55%,14%)"/></linearGradient></defs><rect width="200" height="200" fill="url(#g)"/><circle cx="100" cy="92" r="60" fill="#111" opacity=".85"/><circle cx="100" cy="92" r="21" fill="#E2B94B"/><circle cx="100" cy="92" r="4" fill="#111"/><text x="100" y="184" font-size="13" text-anchor="middle" fill="#F3EDE2" font-family="Georgia">\${esc(s.title.slice(0, 22))}</text></svg>\`);
+};
+
+/* ---------- Modal / Termos ---------- */
+const modal = html => { const m = $('#modal'); m.innerHTML = \`<div class="card auth">\${html}</div>\`; m.classList.remove('hidden'); };
+const closeModal = () => $('#modal').classList.add('hidden');
+const TERMS = \`<h2>Termos de Uso e Privacidade</h2><div class="terms">
+<p><b>1. Uso pessoal.</b> O DSfiy é um reprodutor para uso pessoal e não comercial. Você só deve reproduzir arquivos de áudio que possui ou tem o direito de ouvir. O aplicativo não distribui nem hospeda músicas.</p>
+<p><b>2. Armazenamento local.</b> Contas, playlists, curtidas, histórico e preferências ficam apenas neste computador, no armazenamento local do aplicativo. Nada é enviado a servidores.</p>
+<p><b>3. Senhas.</b> Sua senha nunca é guardada em texto puro: é salva como hash (scrypt com sal aleatório). Se você esquecer a senha, não há recuperação, pois não existe servidor.</p>
+<p><b>4. Seus arquivos.</b> O app guarda apenas o caminho dos arquivos .mp3/.wav que você vincula e nunca os copia, altera ou apaga. Fotos de perfil são salvas dentro do banco local.</p>
+<p><b>5. Exclusão.</b> Você pode apagar a conta a qualquer momento em Settings, na Zona de Perigo. A exclusão remove todos os dados do usuário e é irreversível.</p>
+<p><b>6. Responsabilidade.</b> O software é fornecido "como está", sem garantias. Ao criar uma conta você declara ter lido e aceitado estes termos.</p></div>
+<div class="hr"><button class="btn" data-act="close">Fechar</button></div>\`;
+
+/* ---------- Autenticação ---------- */
+function authView(reg) {
+  const a = $('#auth'); a.classList.remove('hidden'); $('#app').classList.add('hidden');
+  a.innerHTML = \`<div class="card auth"><h2>DSfiy</h2><small>\${reg ? 'Criar conta' : 'Entrar'}</small>
+  \${reg ? \`<input id="a-user" placeholder="Usuário (a-z, 0-9, _)"><input id="a-name" placeholder="Nome de exibição"><input id="a-mail" placeholder="E-mail">\` : \`<input id="a-user" placeholder="Usuário ou e-mail">\`}
+  <input id="a-pass" type="password" placeholder="Senha">\${reg ? \`<input id="a-pass2" type="password" placeholder="Repetir senha">
+  <label class="chk"><input type="checkbox" id="a-terms"> Li e aceito os&nbsp;<span class="link" data-act="terms">Termos e Privacidade</span></label>\` : ''}
+  <label class="chk"><input type="checkbox" id="a-rem"> Lembrar sessão</label><div class="err" id="a-err"></div>
+  <button class="btn" data-act="\${reg ? 'doreg' : 'dologin'}">\${reg ? 'Cadastrar' : 'Entrar'}</button>
+  <span class="link" data-act="\${reg ? 'tolog' : 'toreg'}">\${reg ? 'Já tenho conta' : 'Criar uma conta'}</span></div>\`;
+}
+const err = m => { const e = $('#a-err'); if (e) e.textContent = m; };
+function enter(user) {
+  U = user; $('#auth').classList.add('hidden'); $('#app').classList.remove('hidden');
+  au.volume = D().vol ?? 0.8; $('#vol').value = au.volume; applyRpm();
+  $('#nav').innerHTML = ['Now Playing:now', 'Browse:browse', 'Collection:coll', 'Charts:charts', 'Settings:set'].map(x => { const [n, v] = x.split(':'); return \`<button data-v="\${v}">\${n}</button>\`; }).join('');
+  go('now');
+}
+function leave() { au.pause(); au.removeAttribute('src'); Q = []; qi = -1; U = null; authView(false); }
+
+/* ---------- Player ---------- */
+function ctxInit() {
+  if (ctx) return;
+  ctx = new AudioContext(); const src = ctx.createMediaElementSource(au);
+  an = ctx.createAnalyser(); an.fftSize = 64; buf = new Uint8Array(an.frequencyBinCount);
+  src.connect(an); an.connect(ctx.destination);
+}
+async function link(s) {
+  const [p] = await api.audio({ multi: false }); if (!p) return null;
+  await save({ links: { ...D().links, [s.id]: p } }); return p;
+}
+async function load(i, auto) {
+  const s = byId(Q[i]); if (!s) return false;
+  let p = path(s);
+  if (!p) { if (auto) return false; toast(\`Escolha o arquivo de áudio de "\${s.title}".\`); p = await link(s); if (!p) return false; }
+  qi = i; au.src = 'media://local/' + encodeURIComponent(p); au.playbackRate = D().rpm == 45 ? 1.06 : 1;
+  try { ctxInit(); await ctx.resume(); await au.play(); } catch (e) { toast('Não foi possível reproduzir este arquivo.'); return false; }
+  const plays = { ...D().plays }; plays[s.id] = (plays[s.id] || 0) + 1;
+  save({ history: [s.id, ...(D().history || []).filter(x => x !== s.id)].slice(0, 20), plays });
+  render(); return true;
+}
+async function next(auto) {
+  for (let j = qi + 1; j < Q.length; j++) { const s = byId(Q[j]); if (s && path(s) && await load(j, true)) return; }
+  auto ? au.pause() : toast('Fim da fila (ou faixas sem arquivo vinculado).');
+}
+async function prev() {
+  if (au.currentTime > 3) { au.currentTime = 0; return; }
+  for (let j = qi - 1; j >= 0; j--) { const s = byId(Q[j]); if (s && path(s) && await load(j, true)) return; }
+}
+function toggle() {
+  if (qi < 0) return toast('Escolha uma faixa primeiro.');
+  if (au.paused) { ctxInit(); ctx.resume(); au.play(); } else au.pause();
+}
+const tick = () => {
+  const f = $('#pf'); if (f && au.duration) { f.style.width = au.currentTime / au.duration * 100 + '%'; $('#tc').textContent = fmt(au.currentTime); $('#td').textContent = fmt(au.duration); }
+  const p = $('#pp'); if (p) p.textContent = au.paused ? '▶' : '❚❚';
+};
+au.ontimeupdate = tick; au.onended = () => next(true);
+au.onplay = au.onpause = () => { document.body.classList.toggle('playing', !au.paused); tick(); };
+const applyRpm = () => { document.documentElement.style.setProperty('--spd', D().rpm == 45 ? '1.33s' : '1.8s'); au.playbackRate = D().rpm == 45 ? 1.06 : 1; };
+$('#vol').oninput = e => { au.volume = +e.target.value; save({ vol: au.volume }); };
+
+// Visualizador dourado no centro do disco (AnalyserNode)
+const g = $('#eq').getContext('2d');
+(function draw() {
+  requestAnimationFrame(draw); g.clearRect(0, 0, 160, 160);
+  const live = an && !au.paused; if (live) an.getByteFrequencyData(buf);
+  g.fillStyle = '#E2B94B';
+  for (let i = 0; i < 12; i++) {
+    const v = live ? buf[i + 1] / 255 : 0.06 + 0.03 * Math.sin(Date.now() / 400 + i), h = 8 + v * 110;
+    g.fillRect(10 + i * 12.5, 80 - h / 2, 8, h);
+  }
+})();
+
+/* ---------- Views ---------- */
+const rowHtml = (s, pre, x = '') => \`<div class="row" data-act="play" data-id="\${s.id}">\${pre ? \`<b>\${pre}</b>\` : ''}<img src="\${cover(s)}"><div class="t">\${esc(s.title)}<br><small>\${esc(s.artist)} · \${esc(s.album)}</small></div><small>\${fmt(s.dur)}</small>\${x}</div>\`;
+
+function nowHtml() {
+  const s = cur(), nx = byId(Q[qi + 1]), liked = s && (D().likes || []).includes(s.id);
+  const rec = (D().history || []).map(byId).filter(Boolean).slice(0, 4), tr = trending().slice(0, 5);
+  return \`<div class="card np">\${s ? \`<img src="\${cover(s)}"><div class="meta"><span class="badge">\${D().rpm || 33} RPM</span>
+  <h1>\${esc(s.title)}</h1><div>\${esc(s.artist)} · <small>\${esc(s.album)}</small></div>
+  <div id="bar" data-act="seek"><div id="pf"></div></div><div class="times"><span id="tc">0:00</span><span id="td">\${fmt(au.duration || s.dur)}</span></div>
+  <div class="ctl"><button data-act="like" class="\${liked ? 'liked' : ''}">\${liked ? '♥' : '♡'}</button><button data-act="prev">⏮</button><button class="pp" id="pp" data-act="toggle">▶</button><button data-act="next">⏭</button><button data-act="menu">⋯</button></div>
+  <div><p class="sec">UP NEXT</p>\${nx ? esc(nx.title) + ' <small>— ' + esc(nx.artist) + '</small>' : '<small>Fila vazia</small>'}</div></div>\`
+    : \`<div class="meta"><h1>Nada tocando</h1><p>Escolha uma faixa em Browse ou nos Trending abaixo. Vincule o arquivo .mp3 na primeira vez que tocar.</p></div>\`}</div>
+  <div class="card"><p class="sec">RECENTLY PLAYED</p>\${rec.length ? \`<div class="grid4">\${rec.map(x => \`<img data-act="play" data-id="\${x.id}" src="\${cover(x)}" title="\${esc(x.title)}">\`).join('')}</div>\` : '<small>Nenhuma faixa ainda.</small>'}
+  <p class="sec" style="margin-top:16px">TRENDING</p>\${tr.map((x, i) => rowHtml(x, '#' + (i + 1))).join('')}</div>\`;
+}
+function listHtml() {
+  let t, L, x = '';
+  if (view === 'browse') { t = 'Browse'; L = all().filter(s => (s.title + s.artist + s.album).toLowerCase().includes(filter)); }
+  else if (view === 'coll') { t = 'Collection ♥'; L = (D().likes || []).map(byId).filter(Boolean); }
+  else if (view === 'charts') { t = 'Charts'; L = trending(); }
+  else {
+    const p = (D().playlists || []).find(p => p.id === viewArg); if (!p) { view = 'now'; return nowHtml(); }
+    t = p.name; L = p.ids.map(byId).filter(Boolean); x = \`<div class="hr"><button class="btn red" data-act="delpl">Excluir playlist</button></div>\`;
+  }
+  return \`<div class="card"><p class="sec">\${esc(t).toUpperCase()}</p>\${L.length ? L.map((s, i) => rowHtml(s, view === 'charts' ? '#' + (i + 1) : '', view === 'pl' ? \`<button class="btn alt" data-act="rm" data-id="\${s.id}">×</button>\` : '')).join('') : '<small>Nada aqui ainda.</small>'}\${x}</div>\`;
+}
+function setHtml() {
+  const rpm = D().rpm || 33, L = catalog.map(s => \`<div class="row"><div class="t">\${esc(s.artist)} — \${esc(s.title)}</div><small>\${path(s) ? '✓ vinculada' : 'sem arquivo'}</small><button class="btn alt" data-act="linkone" data-id="\${s.id}">Vincular</button></div>\`).join('');
+  return \`<div class="card"><p class="sec">PERFIL</p><div class="hr"><div class="av big" style="background-image:url(\${U.avatar || ''})">\${U.avatar ? '' : esc(U.name[0].toUpperCase())}</div><button class="btn alt" data-act="avatar">Escolher foto</button></div>
+  <div class="form"><input id="s-name" value="\${esc(U.name)}" placeholder="Nome de exibição"><input id="s-mail" value="\${esc(U.email)}" placeholder="E-mail"><button class="btn" data-act="saveprof">Salvar perfil</button></div>
+  <p class="sec">ALTERAR SENHA</p><div class="form"><input id="s-old" type="password" placeholder="Senha atual"><input id="s-new" type="password" placeholder="Nova senha"><button class="btn" data-act="savepass">Alterar senha</button></div></div>
+  <div class="card"><p class="sec">VELOCIDADE DO VINIL</p><div class="hr"><button class="btn \${rpm == 33 ? 'on' : 'alt'}" data-act="rpm" data-id="33">33 RPM</button><button class="btn \${rpm == 45 ? 'on' : 'alt'}" data-act="rpm" data-id="45">45 RPM</button></div></div>
+  <div class="card"><p class="sec">PASTAS E ARQUIVOS LOCAIS</p><small>Importe vários .mp3/.wav: arquivos cujo nome contém o título de uma música do catálogo são vinculados a ela; os demais viram faixas novas.</small>
+  <div class="hr"><button class="btn" data-act="import">Importar arquivos</button></div><div class="files">\${L}</div></div>
+  <div class="card"><p class="sec">LEGAL E SESSÃO</p><div class="hr"><button class="btn alt" data-act="terms">Termos de Uso e Privacidade</button><button class="btn alt" data-act="logout">Sair da conta</button></div></div>
+  <div class="card danger"><p class="sec">COMO EXCLUIR SUA CONTA</p><ol style="margin-left:18px;line-height:1.6"><li>Clique em <b>Excluir Minha Conta</b> abaixo.</li><li>Confirme digitando sua senha ou a palavra <b>EXCLUIR</b>.</li><li>O app apaga seu usuário, playlists, curtidas, histórico e preferências do armazenamento local.</li><li>Seus arquivos de música originais <b>não</b> são tocados. Você volta à tela de Login.</li></ol>
+  <p class="sec" style="margin-top:14px">ZONA DE PERIGO</p><button class="btn red" data-act="delask">Excluir Minha Conta</button></div>\`;
+}
+function render() {
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+  $('#pls').innerHTML = (D().playlists || []).map(p => \`<div class="pl \${view === 'pl' && viewArg === p.id ? 'on' : ''}" data-act="openpl" data-id="\${p.id}">♫ \${esc(p.name)}</div>\`).join('');
+  $('#me').innerHTML = \`<div class="av" style="background-image:url(\${U.avatar || ''})">\${U.avatar ? '' : esc(U.name[0].toUpperCase())}</div>\${esc(U.name)}\`;
+  $('#view').innerHTML = view === 'now' ? nowHtml() : view === 'set' ? setHtml() : listHtml();
+  tick();
+}
+const go = (v, a) => { view = v; viewArg = a; render(); };
+
+/* ---------- Eventos ---------- */
+$('#q').oninput = e => { filter = e.target.value.toLowerCase(); view === 'browse' ? render() : go('browse'); };
+document.addEventListener('click', async e => {
+  const nv = e.target.closest('#nav button'); if (nv) return go(nv.dataset.v);
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const a = el.dataset.act, id = el.dataset.id, v = k => $(k)?.value ?? '';
+  switch (a) {
+    case 'close': closeModal(); break;
+    case 'terms': modal(TERMS); break;
+    case 'toreg': authView(true); break;
+    case 'tolog': authView(false); break;
+    case 'dologin': { const r = await api.login({ id: v('#a-user'), pass: v('#a-pass'), remember: $('#a-rem').checked }); r.ok ? enter(r.user) : err(r.err); break; }
+    case 'doreg': {
+      if (v('#a-pass') !== v('#a-pass2')) return err('As senhas não coincidem.');
+      if (!$('#a-terms').checked) return err('Aceite os Termos e a Política de Privacidade.');
+      const r = await api.reg({ id: v('#a-user'), name: v('#a-name'), email: v('#a-mail'), pass: v('#a-pass') }); r.ok ? enter(r.user) : err(r.err); break;
+    }
+    case 'logout': await api.logout(); leave(); break;
+    case 'play': { const ids = [...new Set([...document.querySelectorAll('#view [data-act=play]')].map(x => x.dataset.id))]; Q = ids; load(ids.indexOf(id)); break; }
+    case 'toggle': toggle(); break;
+    case 'next': next(false); break;
+    case 'prev': prev(); break;
+    case 'seek': if (au.duration) au.currentTime = (e.offsetX / el.clientWidth) * au.duration; break;
+    case 'like': { const s = cur(), L = D().likes || []; await save({ likes: L.includes(s.id) ? L.filter(x => x !== s.id) : [...L, s.id] }); render(); break; }
+    case 'menu': {
+      const P = D().playlists || [];
+      modal(\`<h2>Faixa atual</h2>\${P.length ? '<p class="sec">ADICIONAR À PLAYLIST</p>' + P.map(p => \`<div class="row" data-act="addpl" data-id="\${p.id}">♫ \${esc(p.name)}</div>\`).join('') : '<small>Crie uma playlist na barra lateral.</small>'}
+      <div class="hr"><button class="btn alt" data-act="linkcur">Trocar arquivo de áudio</button><button class="btn" data-act="close">Fechar</button></div>\`); break;
+    }
+    case 'addpl': { const P = D().playlists.map(p => p.id === id && !p.ids.includes(cur().id) ? { ...p, ids: [...p.ids, cur().id] } : p); await save({ playlists: P }); closeModal(); toast('Adicionada à playlist.'); break; }
+    case 'linkcur': closeModal(); { const p = await link(cur()); if (p) { toast('Arquivo vinculado.'); load(qi); } } break;
+    case 'newpl': modal(\`<h2>Nova playlist</h2><input id="pn" placeholder="Nome da playlist"><div class="hr"><button class="btn" data-act="mkpl">Criar</button><button class="btn alt" data-act="close">Cancelar</button></div>\`); break;
+    case 'mkpl': { const n = v('#pn').trim().slice(0, 40); if (!n) break; const p = { id: 'p' + Date.now(), name: n, ids: [] }; await save({ playlists: [...D().playlists, p] }); closeModal(); go('pl', p.id); break; }
+    case 'openpl': go('pl', id); break;
+    case 'delpl': await save({ playlists: D().playlists.filter(p => p.id !== viewArg) }); go('now'); break;
+    case 'rm': await save({ playlists: D().playlists.map(p => p.id === viewArg ? { ...p, ids: p.ids.filter(x => x !== id) } : p) }); render(); break;
+    case 'profile': go('set'); break;
+    case 'avatar': { const r = await api.image(); if (!r) break; if (!r.ok) return toast(r.err); const u = await api.update({ avatar: r.url }); U.avatar = u.user.avatar; render(); break; }
+    case 'saveprof': { const r = await api.update({ name: v('#s-name'), email: v('#s-mail') }); if (!r.ok) return toast(r.err); U.name = r.user.name; U.email = r.user.email; toast('Perfil salvo.'); render(); break; }
+    case 'savepass': { const r = await api.pass({ old: v('#s-old'), next: v('#s-new') }); toast(r.ok ? 'Senha alterada.' : r.err); if (r.ok) render(); break; }
+    case 'rpm': await save({ rpm: +id }); applyRpm(); render(); break;
+    case 'linkone': { const s = byId(id); if (await link(s)) { toast('Arquivo vinculado.'); render(); } break; }
+    case 'import': {
+      const ps = await api.audio({ multi: true }); if (!ps.length) break;
+      const links = { ...D().links }, custom = [...(D().custom || [])]; let m = 0, n = 0;
+      for (const p of ps) {
+        const base = p.split(/[\\\\/]/).pop().replace(/\\.[^.]+$/, ''), low = base.toLowerCase();
+        const s = catalog.filter(s => low.includes(s.title.toLowerCase())).sort((x, y) => (low.includes(y.artist.toLowerCase()) - low.includes(x.artist.toLowerCase())) || y.title.length - x.title.length)[0];
+        if (s) { links[s.id] = p; m++; } else { custom.push({ id: 'c' + Date.now() + n, title: base, artist: 'Local', album: 'Meus arquivos', dur: 0, path: p }); n++; }
+      }
+      await save({ links, custom }); toast(\`\${m} vinculadas ao catálogo, \${n} faixas novas.\`); render(); break;
+    }
+    case 'delask': modal(\`<h2>Excluir conta</h2><p>Esta ação apaga todos os seus dados locais e não pode ser desfeita. Digite sua senha ou a palavra <b>EXCLUIR</b>.</p><input id="dc" type="password" placeholder="Senha ou EXCLUIR"><div class="err" id="d-err"></div><div class="hr"><button class="btn red" data-act="delgo">Excluir definitivamente</button><button class="btn alt" data-act="close">Cancelar</button></div>\`); break;
+    case 'delgo': { const r = await api.del({ confirm: v('#dc') }); if (!r.ok) { $('#d-err').textContent = r.err; break; } closeModal(); leave(); break; }
+  }
+});
+
+/* ---------- Boot ---------- */
+(async () => {
+  catalog = await api.songs();
+  const s = await api.session(); s.ok ? enter(s.user) : authView(false);
+})();
+`,
+            "songs.json": `[
+  {"id": "mz1", "artist": "Marzuku", "title": "Cybergrind", "album": "Single", "dur": 180, "hue": 280},
+  {"id": "mz2", "artist": "Marzuku", "title": "Versus (Remix)", "album": "Single", "dur": 195, "hue": 280},
+  {"id": "mz3", "artist": "Marzuku", "title": "Order (Breakcore Mix)", "album": "Single", "dur": 170, "hue": 280},
+  {"id": "mz4", "artist": "Marzuku", "title": "A Shattered Illusion", "album": "Single", "dur": 210, "hue": 280},
+  {"id": "mz5", "artist": "Marzuku", "title": "Overdrive", "album": "Single", "dur": 185, "hue": 280},
+  {"id": "hp1", "artist": "Heaven Pierce Her", "title": "Order", "album": "Single", "dur": 215, "hue": 350},
+  {"id": "hp2", "artist": "Heaven Pierce Her", "title": "The Death of God's Will", "album": "Single", "dur": 240, "hue": 350},
+  {"id": "hp3", "artist": "Heaven Pierce Her", "title": "Tenebre Rosso Sangue", "album": "Single", "dur": 230, "hue": 350},
+  {"id": "hp4", "artist": "Heaven Pierce Her", "title": "War Without Reason", "album": "Single", "dur": 200, "hue": 350},
+  {"id": "hp5", "artist": "Heaven Pierce Her", "title": "Altars of Apostasy", "album": "Single", "dur": 260, "hue": 350},
+  {"id": "sl1", "artist": "Slipknot", "title": "Duality", "album": "Vol. 3: The Subliminal Verses", "dur": 252, "hue": 15},
+  {"id": "sl2", "artist": "Slipknot", "title": "Psychosocial", "album": "All Hope Is Gone", "dur": 285, "hue": 15},
+  {"id": "sl3", "artist": "Slipknot", "title": "Before I Forget", "album": "Vol. 3: The Subliminal Verses", "dur": 238, "hue": 15},
+  {"id": "sl4", "artist": "Slipknot", "title": "Wait and Bleed", "album": "Slipknot", "dur": 147, "hue": 15},
+  {"id": "sl5", "artist": "Slipknot", "title": "The Devil in I", "album": ".5: The Gray Chapter", "dur": 280, "hue": 15},
+  {"id": "kn1", "artist": "Korn", "title": "Freak on a Leash", "album": "Follow the Leader", "dur": 255, "hue": 200},
+  {"id": "kn2", "artist": "Korn", "title": "Blind", "album": "Korn", "dur": 260, "hue": 200},
+  {"id": "kn3", "artist": "Korn", "title": "Falling Away from Me", "album": "Issues", "dur": 270, "hue": 200},
+  {"id": "kn4", "artist": "Korn", "title": "Coming Undone", "album": "See You on the Other Side", "dur": 227, "hue": 200},
+  {"id": "kn5", "artist": "Korn", "title": "Got the Life", "album": "Follow the Leader", "dur": 227, "hue": 200},
+  {"id": "td1", "artist": "Three Days Grace", "title": "Animal I Have Become", "album": "One-X", "dur": 231, "hue": 150},
+  {"id": "td2", "artist": "Three Days Grace", "title": "I Hate Everything About You", "album": "Three Days Grace", "dur": 232, "hue": 150},
+  {"id": "td3", "artist": "Three Days Grace", "title": "Never Too Late", "album": "One-X", "dur": 237, "hue": 150},
+  {"id": "td4", "artist": "Three Days Grace", "title": "Riot", "album": "Life Starts Now", "dur": 195, "hue": 150},
+  {"id": "td5", "artist": "Three Days Grace", "title": "Pain", "album": "One-X", "dur": 190, "hue": 150},
+  {"id": "sk1", "artist": "Skillet", "title": "Monster", "album": "Awake", "dur": 178, "hue": 40},
+  {"id": "sk2", "artist": "Skillet", "title": "Hero", "album": "Awake", "dur": 188, "hue": 40},
+  {"id": "sk3", "artist": "Skillet", "title": "Awake and Alive", "album": "Awake", "dur": 202, "hue": 40},
+  {"id": "sk4", "artist": "Skillet", "title": "Feel Invincible", "album": "Unleashed", "dur": 227, "hue": 40},
+  {"id": "sk5", "artist": "Skillet", "title": "The Resistance", "album": "Single", "dur": 190, "hue": 40}
+]
+`,
+            "README.md": `# DSfiy - Desktop Vinyl Music Player
+
+## Como rodar e gerar o executável (.exe / .AppImage)
+
+1. Certifique-se de ter o **Node.js** instalado no computador.
+2. Abra o terminal dentro da pasta \`dsfiy-app\` e instale as dependências:
+   \`\`\`bash
+   npm install
+   \`\`\`
+3. Para abrir o aplicativo diretamente:
+   \`\`\`bash
+   npm start
+   \`\`\`
+4. Para gerar o instalador final na pasta \`dist/\` (.exe no Windows ou .AppImage no Linux):
+   \`\`\`bash
+   npm run build
+   \`\`\`
+`
+        };
+
+        // ---------------------------------------------------------------------
+        // 3. GERAÇÃO E DOWNLOAD REAL DO ZIP NO NAVEGADOR VIA JSZIP
+        // ---------------------------------------------------------------------
+        async function downloadAppZip(platformLabel) {
+            const modal = document.getElementById('download-modal');
+            const message = document.getElementById('modal-message');
+            const progress = document.getElementById('modal-progress');
+            const status = document.getElementById('modal-status');
+            const percent = document.getElementById('modal-percent');
+
+            message.innerHTML = `Empacotando os 8 arquivos do <strong>DSfiy Desktop (${platformLabel})</strong> em <strong>DSfiy-Desktop-App.zip</strong>...`;
+            progress.style.width = '20%';
+            percent.textContent = '20%';
+            status.textContent = 'Criando estrutura dsfiy-app/...';
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            try {
+                if (typeof JSZip === 'undefined') {
+                    throw new Error('Biblioteca JSZip ainda carregando.');
+                }
+
+                const zip = new JSZip();
+                const folder = zip.folder('dsfiy-app');
+
+                for (const [filename, content] of Object.entries(APP_FILES)) {
+                    folder.file(filename, content);
+                }
+
+                progress.style.width = '65%';
+                percent.textContent = '65%';
+                status.textContent = 'Comprimindo código-fonte...';
+
+                const blob = await zip.generateAsync({
+                    type: 'blob',
+                    compression: 'DEFLATE',
+                    compressionOptions: { level: 6 }
+                });
+
+                progress.style.width = '100%';
+                percent.textContent = '100%';
+                status.textContent = 'Download iniciado com sucesso!';
+                message.innerHTML = `O arquivo <strong>DSfiy-Desktop-App.zip</strong> foi baixado! Extraia a pasta <code>dsfiy-app</code> e rode <code>npm install && npm start</code>.`;
+
+                // Dispara o download automático no navegador
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'DSfiy-Desktop-App.zip';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+            } catch (err) {
+                status.textContent = 'Erro ao empacotar.';
+                message.innerHTML = `Não foi possível gerar o ZIP automaticamente: ${err.message}. Verifique sua conexão com a internet para carregar o JSZip.`;
+            }
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('download-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+    </script>
+</body>
+</html>
